@@ -11,16 +11,16 @@ pydantic==2.13.2
 httpx==0.28.1
 
 # Environment variables
-python-dotenv==1.0.0
+python-dotenv==1.2.4
 
 # Database ORM
-sqlalchemy==2.0.30
+sqlalchemy==2.0.59
 
 # Password hashing
 passlib[bcrypt]==1.7.4
 
 # JWT authentication
-python-jose[cryptography]==3.3.0
+PyJWT[crypto]==2.15.1
 
 # Task scheduler
 apscheduler==3.10.4

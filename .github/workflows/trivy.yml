@@ -1,0 +1,51 @@
+name: Trivy security scan
+
+on:
+  push:
+    branches: [main, "security/**"]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1" # weekly: new CVEs appear even when the code does not change
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    name: Code, dependencies, secrets, config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Pinned by commit: trivy-action/setup-trivy tags were hijacked in March 2026 (CVE-2026-33634).
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.77.0
+      - name: Full report (all severities)
+        run: trivy fs --scanners vuln,secret,misconfig --include-dev-deps .
+      - name: Fail on MEDIUM, HIGH, CRITICAL
+        run: trivy fs --scanners vuln,secret,misconfig --include-dev-deps --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --quiet .
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build --pull -t reachable-backend:scan ./backend
+      - name: Smoke test
+        run: |
+          docker run -d --name app -p 8000:8000 -e DATABASE_URL=sqlite:////app/data/reachable.db reachable-backend:scan
+          curl -fsS --retry 15 --retry-delay 1 --retry-all-errors http://localhost:8000/health || { docker logs app; exit 1; }
+          curl -fsS -X POST "http://localhost:8000/endpoints?name=smoke&url=http://localhost:8000/health"
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.77.0
+      - name: Full report (all severities)
+        run: trivy image --scanners vuln,secret,misconfig reachable-backend:scan
+      - name: Fail on MEDIUM, HIGH, CRITICAL
+        run: trivy image --scanners vuln,secret,misconfig --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --quiet reachable-backend:scan
